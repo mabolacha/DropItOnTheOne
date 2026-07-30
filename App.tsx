@@ -4,6 +4,8 @@ import Visualizer from './components/Visualizer';
 import Controls from './components/Controls';
 import YouTubeHelper from './components/YouTubeHelper';
 import FAQ from './components/FAQ';
+import LandingPage from './components/LandingPage';
+import PlaybackBar from './components/PlaybackBar';
 import { QuestionMarkCircleIcon } from './components/icons';
 import { MAX_DURATION, MAX_DURATION_MESSAGE, SHOW_WATERMARK } from './config';
 
@@ -50,13 +52,14 @@ function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [visualStyle, setVisualStyle] = useState<VisualizerStyle>(VisualizerStyle.BARS);
   const [colorScheme, setColorScheme] = useState<ColorScheme>(ColorScheme.AMBER);
-  const [backgroundImage, setBackgroundImage] = useState<string | null>('/default-background.jpg');
+  const [backgroundImage, setBackgroundImage] = useState<string | null>('/DIOTO-default.jpg');
   const [backgroundImageFile, setBackgroundImageFile] = useState<File | null>(null);
   const [volume, setVolume] = useState<number>(0.9);
   const [tracklistFile, setTracklistFile] = useState<File | null>(null);
   const [tracklist, setTracklist] = useState<Track[]>([]);
   const [currentTrack, setCurrentTrack] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [transparentExport, setTransparentExport] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [fileError, setFileError] = useState<string>('');
@@ -65,6 +68,7 @@ function App() {
   const [hueOffset, setHueOffset] = useState<number>(0);
   const [opacity, setOpacity] = useState<number>(0.8);
   const [smoothing, setSmoothing] = useState<number>(0.8);
+  const [bassShakeEnabled, setBassShakeEnabled] = useState<boolean>(false);
 
   // Logo customization
   const [logoImage, setLogoImage] = useState<string | null>(null);
@@ -75,6 +79,7 @@ function App() {
 
   // FAQ State
   const [isFaqOpen, setIsFaqOpen] = useState<boolean>(false);
+  const [view, setView] = useState<'landing' | 'app'>('landing');
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -479,24 +484,37 @@ function App() {
           ...audioStream.getAudioTracks()
       ]);
 
-      const MimeTypeAndExtension = [
-        { mimeType: 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"', extension: 'mp4' },
-        { mimeType: 'video/webm; codecs=vp9,opus', extension: 'webm' },
-        { mimeType: 'video/webm; codecs=vp8,opus', extension: 'webm' },
-        { mimeType: 'video/webm', extension: 'webm' },
-      ];
+      // MP4/H.264 has no alpha channel — when exporting with a transparent background,
+      // only WebM (VP8/VP9) can actually preserve the transparency, so MP4 is excluded.
+      const MimeTypeAndExtension = transparentExport
+        ? [
+            { mimeType: 'video/webm; codecs=vp9,opus', extension: 'webm' },
+            { mimeType: 'video/webm; codecs=vp8,opus', extension: 'webm' },
+            { mimeType: 'video/webm', extension: 'webm' },
+          ]
+        : [
+            { mimeType: 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"', extension: 'mp4' },
+            { mimeType: 'video/webm; codecs=vp9,opus', extension: 'webm' },
+            { mimeType: 'video/webm; codecs=vp8,opus', extension: 'webm' },
+            { mimeType: 'video/webm', extension: 'webm' },
+          ];
 
       const supportedFormat = MimeTypeAndExtension.find(format => MediaRecorder.isTypeSupported(format.mimeType));
 
       if (!supportedFormat) {
-          alert("Votre navigateur ne prend pas en charge les formats d'enregistrement vidéo requis (.mp4 ou .webm).");
+          alert(transparentExport
+              ? "Votre navigateur ne prend pas en charge l'enregistrement WebM avec transparence."
+              : "Votre navigateur ne prend pas en charge les formats d'enregistrement vidéo requis (.mp4 ou .webm).");
           setIsRecording(false);
           return;
       }
       
       const { mimeType, extension } = supportedFormat;
 
-      mediaRecorderRef.current = new MediaRecorder(combinedStream, { mimeType });
+      mediaRecorderRef.current = new MediaRecorder(combinedStream, {
+          mimeType,
+          videoBitsPerSecond: 8_000_000,
+      });
 
       mediaRecorderRef.current.ondataavailable = (event) => {
           if (event.data.size > 0) {
@@ -541,20 +559,28 @@ function App() {
       setIsRecording(false);
   };
   
+  if (view === 'landing') {
+    return (
+      <div className="min-h-screen bg-[var(--console-bg)] text-[var(--console-text)]">
+        <LandingPage onEnter={() => setView('app')} />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--console-bg)] flex flex-col lg:flex-row text-[var(--console-text)]">
       {isFaqOpen && <FAQ onClose={() => setIsFaqOpen(false)} />}
-      <audio 
-        ref={audioRef} 
+      <audio
+        ref={audioRef}
         onEnded={() => {
             setIsPlaying(false);
             if(isRecording) handleStopRecording();
-        }} 
-        onTimeUpdate={handleTimeUpdate} 
+        }}
+        onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
-        crossOrigin="anonymous" 
+        crossOrigin="anonymous"
       />
-      
+
       <main className="flex-grow relative h-screen w-full lg:w-3/4">
         
           <Visualizer 
@@ -563,11 +589,14 @@ function App() {
             visualStyle={visualStyle}
             colorScheme={colorScheme}
             isPlaying={isPlaying}
+            isRecording={isRecording}
+            transparentExport={transparentExport}
             backgroundImage={backgroundImage}
             currentTrack={currentTrack}
             hueOffset={hueOffset}
             opacity={opacity}
             smoothing={smoothing}
+            bassShakeEnabled={bassShakeEnabled}
             showWatermark={SHOW_WATERMARK}
             logoImage={logoImage}
             logoPosition={logoPosition}
@@ -579,7 +608,7 @@ function App() {
           <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-60 z-10 backdrop-blur-sm">
             <div className="console-panel text-center p-10 max-w-3xl mx-4" style={{ borderColor: 'var(--console-amber-dim)' }}>
               <h2 className="text-2xl font-bold mb-6 uppercase tracking-widest text-[var(--console-amber)]">
-                Donnez vie à votre mix
+                Donnez vie à votre mix avec DIOTO
               </h2>
               <ul className="text-base text-[var(--console-text-dim)] space-y-3 text-left">
                 <li className="flex items-start">
@@ -602,39 +631,58 @@ function App() {
             </div>
           </div>
         )}
+
+        <PlaybackBar
+          audioFile={audioFile}
+          isPlaying={isPlaying}
+          currentTime={currentTime}
+          duration={duration}
+          currentTrack={currentTrack}
+          onPlayPause={handlePlayPause}
+          onSeek={handleSeek}
+        />
       </main>
 
       <aside className="w-full lg:w-1/4 bg-[var(--console-panel)] border-l border-[var(--console-seam)] p-6 shadow-2xl h-screen overflow-y-auto">
         <div className="flex justify-between items-center mb-6 border-b border-[var(--console-amber-dim)] pb-3">
-            <h1 className="text-lg font-bold uppercase tracking-widest text-[var(--console-amber)]">Console</h1>
-            <button
+            <h1 className="text-lg font-bold uppercase tracking-widest text-[var(--console-amber)]">DIOTO</h1>
+            <div className="flex items-center gap-4">
+              <button
+                  onClick={() => setView('landing')}
+                  className="console-label text-[var(--console-text-faint)] hover:text-[var(--console-text)] transition-colors"
+                  aria-label="Retour à la page d'accueil"
+              >
+                  ← Accueil
+              </button>
+              <button
                 onClick={() => setIsFaqOpen(true)}
                 className="text-[var(--console-text-faint)] hover:text-[var(--console-text)] transition-colors"
                 aria-label="Ouvrir la Foire Aux Questions"
             >
                 <QuestionMarkCircleIcon />
-            </button>
+              </button>
+            </div>
         </div>
         <Controls
           audioFile={audioFile}
           tracklistFile={tracklistFile}
           backgroundImageFile={backgroundImageFile}
-          isPlaying={isPlaying}
           visualStyle={visualStyle}
           colorScheme={colorScheme}
           volume={volume}
           isRecording={isRecording}
-          currentTime={currentTime}
-          duration={duration}
+          transparentExport={transparentExport}
+          onTransparentExportChange={setTransparentExport}
           hueOffset={hueOffset}
           opacity={opacity}
           smoothing={smoothing}
+          bassShakeEnabled={bassShakeEnabled}
+          onBassShakeChange={setBassShakeEnabled}
           fileError={fileError}
           logoImageFile={logoImageFile}
           logoPosition={logoPosition}
           logoSize={logoSize}
           logoOpacity={logoOpacity}
-          onPlayPause={handlePlayPause}
           onFileChange={handleFileChange}
           onTracklistChange={handleTracklistChange}
           onReset={handleReset}
@@ -644,7 +692,6 @@ function App() {
           onVisualStyleChange={setVisualStyle}
           onColorSchemeChange={setColorScheme}
           onVolumeChange={handleVolumeChange}
-          onSeek={handleSeek}
           onStartRecording={handleStartRecording}
           onStopRecording={handleStopRecording}
           onHueChange={(e) => setHueOffset(parseFloat(e.target.value))}

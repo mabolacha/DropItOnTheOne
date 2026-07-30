@@ -1,4 +1,4 @@
-# Audio Visualizer — Drop It On The One
+# DIOTO — Drop It On The One (Audio Visualizer)
 
 Application web pour transformer un mix DJ en vidéo visuellement animée (canvas + Web Audio API), avec assistant Gemini pour générer titre/description YouTube.
 

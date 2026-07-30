@@ -6,11 +6,14 @@ interface VisualizerProps {
     visualStyle: VisualizerStyle;
     colorScheme: ColorScheme;
     isPlaying: boolean;
+    isRecording: boolean;
+    transparentExport: boolean;
     backgroundImage: string | null;
     currentTrack: string | null;
     hueOffset: number;
     opacity: number;
     smoothing: number;
+    bassShakeEnabled: boolean;
     showWatermark: boolean;
     logoImage: string | null;
     logoPosition: LogoPosition;
@@ -19,7 +22,7 @@ interface VisualizerProps {
 }
 
 const Visualizer = forwardRef<HTMLCanvasElement, VisualizerProps>(
-    ({ analyser, visualStyle, colorScheme, isPlaying, backgroundImage, currentTrack, hueOffset, opacity, smoothing, showWatermark, logoImage, logoPosition, logoSize, logoOpacity }, ref) => {
+    ({ analyser, visualStyle, colorScheme, isPlaying, isRecording, transparentExport, backgroundImage, currentTrack, hueOffset, opacity, smoothing, bassShakeEnabled, showWatermark, logoImage, logoPosition, logoSize, logoOpacity }, ref) => {
     // FIX: Initialize useRef with null to provide an initial value, resolving "Expected 1 arguments, but got 0" error.
     const animationFrameRef = useRef<number | null>(null);
     // FIX: Initialize useRef with null to provide an initial value, resolving "Expected 1 arguments, but got 0" error.
@@ -76,42 +79,51 @@ const Visualizer = forwardRef<HTMLCanvasElement, VisualizerProps>(
         const { width, height } = canvas;
         ctx.clearRect(0, 0, width, height);
 
-        // Bass Shake: subtle screen shake driven by low-frequency energy, applied to the
-        // whole frame (background + visualizer + logo + text) so it reads as camera shake
-        // rather than just the spectrum bars moving.
+        // Bass Shake: optional subtle screen shake driven by low-frequency energy, applied
+        // to the whole frame (background + visualizer + logo + text) so it reads as camera
+        // shake rather than just the spectrum bars moving. Combinable with any visual style —
+        // off by default, toggled independently via bassShakeEnabled.
         let shakeX = 0;
         let shakeY = 0;
         if (analyser && dataArrayRef.current) {
             analyser.getByteFrequencyData(dataArrayRef.current);
-            const bassData = dataArrayRef.current;
-            const bassBinCount = Math.max(1, Math.floor(bassData.length * 0.02)); // sub-bass/bass range
-            let bassSum = 0;
-            for (let i = 0; i < bassBinCount; i++) {
-                bassSum += bassData[i];
+            if (bassShakeEnabled) {
+                const bassData = dataArrayRef.current;
+                const bassBinCount = Math.max(1, Math.floor(bassData.length * 0.02)); // sub-bass/bass range
+                let bassSum = 0;
+                for (let i = 0; i < bassBinCount; i++) {
+                    bassSum += bassData[i];
+                }
+                const bassIntensity = (bassSum / bassBinCount) / 255; // 0..1
+                const shakeMagnitude = Math.pow(bassIntensity, 3) * 8; // punchy: only strong bass shakes noticeably
+                shakeX = (Math.random() - 0.5) * 2 * shakeMagnitude;
+                shakeY = (Math.random() - 0.5) * 2 * shakeMagnitude;
             }
-            const bassIntensity = (bassSum / bassBinCount) / 255; // 0..1
-            const shakeMagnitude = Math.pow(bassIntensity, 3) * 8; // punchy: only strong bass shakes noticeably
-            shakeX = (Math.random() - 0.5) * 2 * shakeMagnitude;
-            shakeY = (Math.random() - 0.5) * 2 * shakeMagnitude;
         }
         ctx.save();
         ctx.translate(shakeX, shakeY);
 
-        // Draw background
-        if (bgImageRef.current) {
-            const img = bgImageRef.current;
-            const hRatio = width / img.width;
-            const vRatio = height / img.height;
-            const ratio = Math.max(hRatio, vRatio);
-            const centerShift_x = (width - img.width * ratio) / 2;
-            const centerShift_y = (height - img.height * ratio) / 2;  
-            ctx.drawImage(img, 0, 0, img.width, img.height, centerShift_x, centerShift_y, img.width * ratio, img.height * ratio);
-        } else {
-            ctx.fillStyle = 'rgb(17, 24, 39)'; // bg-gray-900
+        // Draw background — skipped entirely while recording with transparent export
+        // enabled, so the canvas (and therefore the exported WebM) has real per-pixel
+        // alpha instead of an opaque fill. Live preview (not recording) always shows the
+        // normal background, so the user can still compose the shot.
+        const isTransparentExportFrame = isRecording && transparentExport;
+        if (!isTransparentExportFrame) {
+            if (bgImageRef.current) {
+                const img = bgImageRef.current;
+                const hRatio = width / img.width;
+                const vRatio = height / img.height;
+                const ratio = Math.max(hRatio, vRatio);
+                const centerShift_x = (width - img.width * ratio) / 2;
+                const centerShift_y = (height - img.height * ratio) / 2;
+                ctx.drawImage(img, 0, 0, img.width, img.height, centerShift_x, centerShift_y, img.width * ratio, img.height * ratio);
+            } else {
+                ctx.fillStyle = 'rgb(17, 24, 39)'; // bg-gray-900
+                ctx.fillRect(0, 0, width, height);
+            }
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
             ctx.fillRect(0, 0, width, height);
         }
-        ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(0, 0, width, height);
 
         // Draw visualizer if analyser is ready (frequency data already sampled above for Bass Shake)
         if (analyser && dataArrayRef.current) {
@@ -279,7 +291,7 @@ const Visualizer = forwardRef<HTMLCanvasElement, VisualizerProps>(
 
         ctx.restore(); // undo the Bass Shake translate
 
-    }, [analyser, visualStyle, colorScheme, currentTrack, ref, hueOffset, opacity, showWatermark, logoImage, logoPosition, logoSize, logoOpacity]);
+    }, [analyser, visualStyle, colorScheme, currentTrack, ref, hueOffset, opacity, showWatermark, logoImage, logoPosition, logoSize, logoOpacity, isRecording, transparentExport, bassShakeEnabled]);
 
     const animate = useCallback(() => {
         draw();

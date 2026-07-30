@@ -1,5 +1,5 @@
 {
-  "name": "Audio Visualizer",
+  "name": "DIOTO",
   "description": "An interactive audio visualizer for long-form DJ mixes. Upload your audio, customize the visuals, and record the output for platforms like YouTube. Features a Gemini-powered assistant to generate titles and descriptions for your mixes.",
   "requestFramePermissions": [],
   "majorCapabilities": []

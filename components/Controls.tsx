@@ -1,27 +1,27 @@
 import React from 'react';
 import { LogoPosition, VisualizerStyle, ColorScheme } from '../types';
-import { PlayIcon, PauseIcon, UploadIcon, ImageIcon, ListIcon, RecordIcon, StopIcon } from './icons';
+import { UploadIcon, ImageIcon, ListIcon, RecordIcon, StopIcon } from './icons';
 
 interface ControlsProps {
     audioFile: File | null;
     tracklistFile: File | null;
     backgroundImageFile: File | null;
     logoImageFile: File | null;
-    isPlaying: boolean;
     visualStyle: VisualizerStyle;
     colorScheme: ColorScheme;
     volume: number;
     isRecording: boolean;
-    currentTime: number;
-    duration: number;
+    transparentExport: boolean;
+    onTransparentExportChange: (value: boolean) => void;
     hueOffset: number;
     opacity: number;
     smoothing: number;
+    bassShakeEnabled: boolean;
+    onBassShakeChange: (value: boolean) => void;
     logoPosition: LogoPosition;
     logoSize: number;
     logoOpacity: number;
     fileError: string;
-    onPlayPause: () => void;
     onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
     onTracklistChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
     onReset: () => void;
@@ -31,7 +31,6 @@ interface ControlsProps {
     onVisualStyleChange: (style: VisualizerStyle) => void;
     onColorSchemeChange: (scheme: ColorScheme) => void;
     onVolumeChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
-    onSeek: (event: React.ChangeEvent<HTMLInputElement>) => void;
     onStartRecording: () => void;
     onStopRecording: () => void;
     onHueChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -61,38 +60,26 @@ const FileInput: React.FC<{ id: string; onChange: (e: React.ChangeEvent<HTMLInpu
     </>
 );
 
-const formatTime = (seconds: number) => {
-    if (isNaN(seconds) || seconds === 0) return '00:00';
-    const date = new Date(seconds * 1000);
-    const hh = date.getUTCHours();
-    const mm = date.getUTCMinutes();
-    const ss = date.getUTCSeconds().toString().padStart(2, '0');
-    if (hh > 0) {
-        return `${hh}:${mm.toString().padStart(2, '0')}:${ss}`;
-    }
-    return `${mm}:${ss}`;
-};
-
 const Controls: React.FC<ControlsProps> = ({
     audioFile,
     tracklistFile,
     backgroundImageFile,
     logoImageFile,
-    isPlaying,
     visualStyle,
     colorScheme,
     volume,
     isRecording,
-    currentTime,
-    duration,
+    transparentExport,
+    onTransparentExportChange,
     hueOffset,
     opacity,
     smoothing,
+    bassShakeEnabled,
+    onBassShakeChange,
     logoPosition,
     logoSize,
     logoOpacity,
     fileError,
-    onPlayPause,
     onFileChange,
     onTracklistChange,
     onReset,
@@ -102,7 +89,6 @@ const Controls: React.FC<ControlsProps> = ({
     onVisualStyleChange,
     onColorSchemeChange,
     onVolumeChange,
-    onSeek,
     onStartRecording,
     onStopRecording,
     onHueChange,
@@ -140,32 +126,6 @@ const Controls: React.FC<ControlsProps> = ({
                  <p className="text-[10px] text-[var(--console-text-faint)] pt-1">Format : `HH:MM:SS - Artiste - Titre`</p>
             </div>
 
-            <div className="flex items-center justify-center space-x-4">
-                <button
-                  onClick={onPlayPause}
-                  disabled={!audioFile}
-                  className="console-btn w-12 h-12 rounded-full flex items-center justify-center text-[var(--console-amber)] disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    {isPlaying ? <PauseIcon /> : <PlayIcon />}
-                </button>
-            </div>
-
-            <div>
-                <input
-                    type="range"
-                    min="0"
-                    max={duration || 0}
-                    value={currentTime}
-                    onChange={onSeek}
-                    disabled={!audioFile}
-                    className="w-full h-1 bg-[var(--console-seam)] rounded-lg appearance-none cursor-pointer accent-[var(--console-amber)] disabled:opacity-50 disabled:cursor-not-allowed"
-                />
-                <div className="flex justify-between text-[10px] text-[var(--console-text-faint)] mt-1 font-mono">
-                    <span>{formatTime(currentTime)}</span>
-                    <span>{formatTime(duration)}</span>
-                </div>
-            </div>
-
             <div>
                 <label htmlFor="volume" className="console-label block mb-2">Volume</label>
                 <input
@@ -200,6 +160,17 @@ const Controls: React.FC<ControlsProps> = ({
 
             <div className="space-y-2">
                 <h3 className="console-label">Enregistrement</h3>
+                <label className="flex items-center gap-2 text-xs text-[var(--console-text-dim)] cursor-pointer">
+                    <input
+                        type="checkbox"
+                        checked={transparentExport}
+                        onChange={(e) => onTransparentExportChange(e.target.checked)}
+                        disabled={isRecording}
+                        className="accent-[var(--console-amber)] disabled:cursor-not-allowed"
+                    />
+                    Fond transparent (export WebM alpha)
+                </label>
+                <p className="text-[10px] text-[var(--console-text-faint)]">Le fond et l'image ne seront pas visibles dans la vidéo exportée — utile pour l'incruster ailleurs. Force le format .webm (le .mp4 ne supporte pas la transparence).</p>
                 {!isRecording ? (
                     <button
                         onClick={onStartRecording}
@@ -363,6 +334,17 @@ const Controls: React.FC<ControlsProps> = ({
                             className="w-full h-1 bg-[var(--console-seam)] rounded-lg appearance-none cursor-pointer accent-[var(--console-amber)]"
                         />
                         <p className="text-[10px] text-[var(--console-text-faint)] pt-1">Plus la valeur est élevée, plus le visuel est lisse et moins il est réactif.</p>
+                    </div>
+                    <div>
+                        <label className="flex items-center gap-2 text-xs text-[var(--console-text-dim)] cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={bassShakeEnabled}
+                                onChange={(e) => onBassShakeChange(e.target.checked)}
+                                className="accent-[var(--console-amber)]"
+                            />
+                            Bass Shake (tremblement sur les basses)
+                        </label>
                     </div>
                 </div>
             </div>
